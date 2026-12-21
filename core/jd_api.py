@@ -5,7 +5,8 @@ import re
 import socket
 import urllib.error
 import urllib.parse
-import urllib.request
+
+from core import web
 
 URL_PATTERN = re.compile(r"(?:https?|ftp)://[^\s<>\"'`]+", re.IGNORECASE)
 TRAILING_PUNCTUATION = ".,;:!?)]}>'\""
@@ -51,7 +52,8 @@ def normalise_jd_url(value):
 class JDError(Exception):
     """A JDownloader call failed. `offline` is True when JDownloader could not be reached.
     `kind` says why: "refused" (the PC answered, but nothing listens on the port),
-    "unreachable" (no answer), "http" (JDownloader rejected the call) or "bad-reply"."""
+    "unreachable" (no answer), "certificate" (its HTTPS certificate failed the check),
+    "http" (JDownloader rejected the call) or "bad-reply"."""
 
     def __init__(self, message, offline=False, kind="http"):
         super().__init__(message)
@@ -70,7 +72,7 @@ def build_jd_url(base_url, path, params):
 def jd_call(base_url, path, *params, timeout=8):
     url = build_jd_url(base_url, path, params)
     try:
-        with urllib.request.urlopen(url, timeout=timeout) as response:
+        with web.urlopen(url, timeout) as response:
             body = response.read()
     except urllib.error.HTTPError as e:
         detail = ""
@@ -80,6 +82,8 @@ def jd_call(base_url, path, *params, timeout=8):
             pass
         raise JDError(f"JDownloader refused the request ({detail or e.code}).") from e
     except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as e:
+        if web.is_certificate_error(e):
+            raise JDError(web.CERTIFICATE_MESSAGE, kind="certificate") from e
         if isinstance(getattr(e, "reason", e), ConnectionRefusedError):
             raise JDError("JDownloader does not accept connections at this address. Its local API "
                           "may be off, or open to its own PC only.", offline=True, kind="refused") from e

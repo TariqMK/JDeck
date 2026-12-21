@@ -1,3 +1,5 @@
-# JDeck Server: packages for the tray icon. The server itself uses the standard library only.
+# JDeck Server: packages for the tray icon.
 pystray==0.19.5
 Pillow==13.0.0
+# Lets the operating system check HTTPS certificates, as a browser does.
+truststore>=0.10

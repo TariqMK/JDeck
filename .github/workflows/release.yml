@@ -37,6 +37,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install the package the tests need
+        run: python -m pip install "truststore>=0.10"
       - name: Run tests
         run: python -m unittest discover -s tests -v
 

@@ -7,7 +7,7 @@ import socket
 import urllib.error
 import urllib.request
 
-from core import APP_NAME, __version__
+from core import APP_NAME, __version__, web
 
 GITHUB_REPO = "TariqMK/JDeck"
 RELEASES_PAGE = f"https://github.com/{GITHUB_REPO}/releases"
@@ -30,7 +30,7 @@ def fetch_latest_release(timeout=10):
         "Accept": "application/vnd.github+json",
     })
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with web.urlopen(request, timeout) as response:
             body = response.read()
     except urllib.error.HTTPError as e:
         if e.code == 404:
@@ -39,6 +39,8 @@ def fetch_latest_release(timeout=10):
             raise UpdateError("GitHub limits how often it can be checked. Try again in an hour.") from e
         raise UpdateError(f"GitHub answered with error {e.code}. Try again later.") from e
     except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as e:
+        if web.is_certificate_error(e):
+            raise UpdateError(web.CERTIFICATE_MESSAGE) from e
         reason = getattr(e, "reason", None) or e
         raise UpdateError(f"Can't reach GitHub: {reason}. Check the internet connection.") from e
     try:

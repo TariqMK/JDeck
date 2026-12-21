@@ -17,7 +17,7 @@ JDeck ships as two separate programs. Each one works alone. Neither needs the ot
 | Listens on | `127.0.0.1`, random port, for its own window only | All interfaces, port `23128` (changeable) |
 | Password | None. Nothing is open to the network | Required |
 | Data folder | `JDeck-Desktop-data/` | `JDeck-Server-data/` |
-| Runtime packages | pywebview | pystray, Pillow |
+| Runtime packages | pywebview, truststore | pystray, Pillow, truststore |
 
 **Note:** Both editions can run on the same PC at the same time. They use different data folders and different ports.
 
@@ -33,6 +33,7 @@ core/                    Shared. Never imports pywebview or pystray.
   httpd.py               HTTP server, JSON API, Host check, CSRF header (not "http.py": that name hides the standard library module)
   auth.py                Sign-in, sessions, wrong-password delay (used by the server only)
   updates.py             Update check against GitHub releases
+  web.py                 Outgoing requests that can use HTTPS. The operating system checks the certificate
   edition.py             The Edition profile (section 3)
   runtime.py             Error pop-up, waiting for Ctrl+C or SIGTERM, the LAN address
 desktop/
@@ -62,7 +63,8 @@ tests/
 Rules:
 
 - Imports point down only. `desktop/` and `server/` import `core/`. `core/` never imports `desktop/` or `server/`.
-- `core/` uses the Python standard library only.
+- `core/` uses the Python standard library and `truststore` only.
+- Every request that can use HTTPS goes through `core/web.py`. Do not call `urllib.request.urlopen` directly for one.
 - An edition never checks its own name. It reads the values in its `Edition` profile.
 - `web/index.html` is never copied. Edition differences in the page come from the `features` object (section 3).
 
@@ -310,7 +312,7 @@ Workflow rules:
 - The release is created only after all 6 builds pass and all 6 files are present.
 - Each build runs `--self-check` for its edition. The Linux Server self-check runs under `xvfb-run`, because the tray library needs a display to load.
 - Only Desktop builds install GTK and WebKitGTK on Linux.
-- Each edition installs only its own packages: `requirements-desktop.txt` (pywebview) or `requirements-server.txt` (pystray, Pillow).
+- Each edition installs only its own packages: `requirements-desktop.txt` (pywebview, truststore) or `requirements-server.txt` (pystray, Pillow, truststore).
 - Server builds name the pystray tray backend for PyInstaller (`--hidden-import pystray._win32`, `._darwin` or `._xorg`), because pystray picks it at run time.
 - Program names: `JDeck` (Desktop) and `JDeck-Server` (Server). macOS shows "JDeck" and "JDeck Server" (`CFBundleDisplayName`).
 - macOS Server: the workflow sets `LSUIElement` in `Info.plist` with `plutil` (menu-bar only, no Dock icon). (`*.spec` files are git-ignored, so the workflow does not use a spec file.)

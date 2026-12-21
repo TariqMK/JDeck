@@ -99,6 +99,7 @@ Get the latest version from the [Releases page](../../releases/latest).
 ## Privacy
 
 - Works without an internet connection. JDeck needs only your home network. The update check is the only connection to the internet.
+- During the update check, the operating system checks GitHub's security certificate, as it does for a browser. It can download certificate data to do this.
 - No telemetry, analytics or tracking.
 - No account and no cloud service. JDeck does not use MyJDownloader.
 - JDeck Desktop makes these network connections only:

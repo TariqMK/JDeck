@@ -4,6 +4,7 @@ the JDownloader client, the update check, and the rules of the local server."""
 import json
 import os
 import socket
+import ssl
 import sys
 import tempfile
 import threading
@@ -12,6 +13,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
+
+import truststore
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core import httpd, jd_api, updates  # noqa: E402
@@ -70,6 +74,44 @@ class JDUrlTests(unittest.TestCase):
 
 
 PASSWORD_DEFAULTS = {"jd_url": "", "port": 23128, "password_salt": "", "password_hash": ""}
+
+
+class CertificateTests(unittest.TestCase):
+    """Every request that can use HTTPS lets the operating system check the certificate."""
+
+    REQUESTS = {
+        "update check": (updates.fetch_latest_release, updates.UpdateError),
+        "JDownloader": (lambda: jd_api.jd_call("https://jd.test:3128", "/jd/version"), jd_api.JDError),
+    }
+
+    def fail_with(self, call, error_type, error):
+        with mock.patch("urllib.request.urlopen", side_effect=error) as urlopen:
+            with self.assertRaises(error_type) as ctx:
+                call()
+        return urlopen, ctx.exception
+
+    def test_operating_system_checks_the_certificate(self):
+        for name, (call, error_type) in self.REQUESTS.items():
+            with self.subTest(name):
+                urlopen, _ = self.fail_with(call, error_type, urllib.error.URLError("no route"))
+                context = urlopen.call_args.kwargs.get("context")
+                self.assertIsInstance(context, truststore.SSLContext)
+                self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+                self.assertTrue(context.check_hostname)
+
+    def test_certificate_error_has_its_own_message(self):
+        error = urllib.error.URLError(ssl.SSLCertVerificationError(1, "certificate verify failed"))
+        for name, (call, error_type) in self.REQUESTS.items():
+            with self.subTest(name):
+                _, raised = self.fail_with(call, error_type, error)
+                self.assertEqual(str(raised), "Can't check the site's security certificate. Check the computer's "
+                                              "date and time, and any antivirus or VPN that inspects web traffic.")
+
+    def test_jdownloader_certificate_error_is_not_offline(self):
+        # The JDeck Server page hides the message when `offline` is True.
+        call, error_type = self.REQUESTS["JDownloader"]
+        _, raised = self.fail_with(call, error_type, urllib.error.URLError(ssl.SSLCertVerificationError()))
+        self.assertEqual((raised.kind, raised.offline), ("certificate", False))
 
 
 class SettingsTests(unittest.TestCase):
@@ -351,7 +393,7 @@ class UpdateCheckTests(unittest.TestCase):
         self.assertFalse(updates.is_release_url(None))
 
     def fetch_with(self, error):
-        def fake_urlopen(request, timeout=None):
+        def fake_urlopen(request, timeout=None, context=None):
             self.request = request
             self.timeout = timeout
             raise error
